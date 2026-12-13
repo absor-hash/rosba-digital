@@ -1,0 +1,278 @@
+<!doctype html><html lang="id" data-theme="dark"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#061226"><meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="css/app.css">
+<title>Admin</title></head><body class="adminskin">
+<div id="demo" class="demobar" hidden>Mode DEMO: data hanya tersimpan di browser ini. Agar perubahan terlihat oleh semua member, pasang di Cloudflare Pages (lihat DEPLOY.md).</div>
+<header class="top"><div class="wrap"><span id="brand"></span><span class="badge" style="margin-left:6px">Admin</span><nav class="nav"><span class="hello hide-m" id="who"></span><button class="btn btn-secondary btn-sm" id="out" hidden>Keluar</button></nav></div></header>
+<div class="wrap" id="root" style="padding-bottom:60px"></div>
+<script src="js/core.js"></script><script src="js/store.js"></script><script src="js/ui.js"></script>
+<script>
+const $=s=>document.querySelector(s),E=UI.E,rp=RD.util.rp;
+let D,META={hasDraft:false},SET,me,tab='toko';
+const TABS=[['toko','🏪 Tampilan Toko'],['halaman','📄 Halaman Publik'],['pesanan','🧾 Pesanan'],['member','👥 Member'],['kupon','🏷️ Kupon'],['bayar','💳 Pembayaran'],['backup','💾 Backup']];
+const STAT={pending:['warn','Menunggu'],paid:['ok','Lunas'],rejected:['bad','Ditolak'],expired:['soon','Kedaluwarsa'],refunded:['bad','Refund'],active:['ok','Aktif'],suspended:['bad','Nonaktif']};
+const bd=s=>`<span class="badge ${(STAT[s]||['soon',s])[0]}">${(STAT[s]||[0,s])[1]}</span>`;
+const guard=fn=>async(...a)=>{try{return await fn(...a)}catch(x){if(x.code==='forbidden'){UI.toast('Sesi berakhir, silakan masuk lagi.');setTimeout(()=>location.reload(),900)}else UI.fail(x)}};
+
+/* ============ draft ============ */
+async function save(){const r=await RD.content.saveDraft(D);if(!r.ok)throw new Error(r.error||'Gagal menyimpan');D=r.content;META.hasDraft=true;updBar()}
+function updBar(){const b=$('#pst');if(!b)return;b.className='badge '+(META.hasDraft?'warn':'ok');b.textContent=META.hasDraft?'Ada perubahan belum diterbitkan':'Sudah terbit';const d=$('#pdis');if(d)d.hidden=!META.hasDraft}
+function pubBar(){return `<div class="pubbar glass"><span class="badge ok" id="pst"></span>
+ <button class="btn btn-primary btn-sm" id="pub">Simpan &amp; lihat halaman toko</button>
+ <button class="btn btn-secondary btn-sm" id="pre">Pratinjau draft</button>
+ <button class="btn btn-secondary btn-sm" id="cpl">Salin link toko</button>
+ <button class="btn btn-warn btn-sm" id="pdis" hidden>Buang draft</button></div>`}
+function bindBar(){updBar();
+  $('#pub').onclick=guard(async()=>{const w=window.open('','_blank');await RD.content.publish();META.hasDraft=false;updBar();UI.toast('Diterbitkan');if(w)w.location='member.html';else UI.toast('Izinkan pop-up untuk membuka halaman toko.')});
+  $('#pre').onclick=()=>window.open('member.html?draft=1','_blank');
+  $('#cpl').onclick=()=>UI.copy(new URL('index.html',location.href).href);
+  $('#pdis').onclick=guard(async()=>{if(!await UI.confirm('Buang semua perubahan yang belum diterbitkan?','Buang'))return;await RD.content.discard();await loadDraft();shell()})}
+async function loadDraft(){const r=await RD.content.get({draft:true});D=r.content;META=r.meta||{hasDraft:false};UI.applyTheme(D.theme)}
+
+/* ============ form builder ============ */
+const COLORS=['#e8c872','#22d3ee','#4ade80','#f87171','#f472b6','#a78bfa'];
+function fHTML(f,v,i){
+  const val=v[f.k];const lbl=typeof f.label==='function'?f.label(v):f.label;
+  let inp='';
+  switch(f.type){
+   case 'area':inp=`<textarea class="input" data-i="${i}" rows="${f.rows||3}">${E(val)}</textarea>`;break;
+   case 'lines':inp=`<textarea class="input" data-i="${i}" rows="${f.rows||5}">${E((val||[]).join('\n'))}</textarea>`;break;
+   case 'select':{const o=typeof f.opts==='function'?f.opts():f.opts;inp=`<select class="input" data-i="${i}">${o.map(([a,b])=>`<option value="${E(a)}" ${a===val?'selected':''}>${E(b)}</option>`).join('')}</select>`;break}
+   case 'bool':return `<div class="field" data-fw="${i}"><label class="check"><input type="checkbox" data-i="${i}" ${val?'checked':''}> <span data-fl>${E(lbl)}</span></label></div>`;
+   case 'color':inp=`<input class="input" type="color" data-i="${i}" value="${E(val||'#4f8cff')}" style="padding:4px;height:44px">`;break;
+   case 'num':inp=`<input class="input" type="number" min="0" data-i="${i}" value="${E(val)}">`;break;
+   case 'rich':inp=`<div class="rte" data-i="${i}"><div class="tb"><button type="button" data-c="bold" title="Tebal">B</button><button type="button" data-c="italic" title="Miring"><i>I</i></button><button type="button" data-c="underline" title="Garis bawah"><u>U</u></button><select data-sz class="input" style="width:auto;min-height:32px;padding:2px 8px"><option value="">Ukuran</option><option value="2">Kecil</option><option value="3">Standar</option><option value="5">Besar</option><option value="6">Sangat besar</option></select>${COLORS.map(c=>`<button type="button" class="sw" data-fc="${c}" style="background:${c}" aria-label="Warna ${c}"></button>`).join('')}<button type="button" data-c="removeFormat" title="Hapus format">⌫</button></div><div class="ed" contenteditable="true" role="textbox" aria-multiline="true">${UI.sanitize(val)}</div></div>`;break;
+   default:inp=`<input class="input" type="text" data-i="${i}" value="${E(val)}" ${f.ph?`placeholder="${E(f.ph)}"`:''} ${f.max?`maxlength="${f.max}"`:''}>`}
+  return `<div class="field" data-fw="${i}"><label data-fl>${E(lbl)}${f.req?' *':''}</label>${inp}${f.hint?`<span class="hint">${f.hint}</span>`:''}</div>`}
+function openForm({title,schema,obj,onSave,saveLabel='Simpan ke Draft'}){
+  const v=JSON.parse(JSON.stringify(obj));
+  const o=UI.modal(`<div style="text-align:left"><h3 style="margin-bottom:14px">${E(title)}</h3><form id="mf" novalidate>${schema.map((f,i)=>fHTML(f,v,i)).join('')}<div class="err" id="me" role="alert"></div><div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-secondary btn-sm" id="mc">Batal</button><button class="btn btn-primary btn-sm">${E(saveLabel)}</button></div></form></div>`,'wide');
+  o.querySelector('.modal').style.cssText+=';max-height:90vh;overflow:auto';
+  const form=o.querySelector('#mf');
+  const read=()=>{const out={};schema.forEach((f,i)=>{const w=form.querySelector(`[data-fw="${i}"]`);if(w.hidden)return;const el=w.querySelector('[data-i]');
+    let x;if(f.type==='bool')x=el.checked;else if(f.type==='rich')x=w.querySelector('.ed').innerHTML;else if(f.type==='lines')x=el.value.split('\n').map(s=>s.trim()).filter(Boolean);else if(f.type==='num')x=Number(el.value||0);else x=el.value.trim();
+    out[f.k]=x});return out};
+  const refresh=()=>{const cur={...v,...read()};schema.forEach((f,i)=>{const w=form.querySelector(`[data-fw="${i}"]`);if(f.showIf)w.hidden=!f.showIf(cur);if(typeof f.label==='function'){const l=w.querySelector('[data-fl]');if(l)l.textContent=f.label(cur)+(f.req?' *':'')}})};
+  schema.forEach((f,i)=>{if(f.showIf){const w=form.querySelector(`[data-fw="${i}"]`);w.hidden=!f.showIf(v)}});
+  form.addEventListener('change',refresh);
+  form.querySelectorAll('.rte').forEach(r=>{const ed=r.querySelector('.ed');
+    r.querySelectorAll('[data-c]').forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{ed.focus();document.execCommand(b.dataset.c,false,null)}});
+    r.querySelectorAll('[data-fc]').forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{ed.focus();document.execCommand('foreColor',false,b.dataset.fc)}});
+    r.querySelector('[data-sz]').onchange=e=>{if(e.target.value){ed.focus();document.execCommand('fontSize',false,e.target.value)}e.target.value=''}});
+  o.querySelector('#mc').onclick=UI.closeModal;
+  form.onsubmit=async e=>{e.preventDefault();const out=read(),err=o.querySelector('#me');err.textContent='';
+    for(let i=0;i<schema.length;i++){const f=schema[i];if(!(f.k in out))continue;const x=out[f.k];
+      if(f.req&&(Array.isArray(x)?!x.length:!String(x).trim())){err.textContent=(typeof f.label==='function'?f.label({...v,...out}):f.label)+' wajib diisi.';return}
+      if(f.type==='url'&&x&&!/^(https?:\/\/|#|\/)/i.test(x)){err.textContent='Link harus diawali https:// (atau http://).';return}
+      if(f.type==='img'&&x&&!/^https:\/\//i.test(x)){err.textContent='Link gambar harus diawali https://';return}
+      if(f.type==='icon'&&x&&/[<>"']/.test(x)){err.textContent='Ikon berisi karakter tidak valid.';return}}
+    try{await onSave({...v,...out});UI.closeModal()}catch(x){err.textContent=x.message}}
+}
+const T=(k,label,o={})=>({k,label,type:'text',...o}),URL_=(k,label,o={})=>({k,label,type:'url',ph:'https://',...o});
+const ICON_=(k='icon')=>({k,label:'Ikon',type:'icon',ph:'📦 atau fa-box',hint:'Emoji, atau nama ikon FontAwesome (mis. <b>fa-box</b>, <b>fa-link</b>).'});
+const IMG_=(k='img')=>({k,label:'Link gambar ikon (opsional)',type:'img',ph:'https://...',hint:'Memakai gambar menggantikan ikon. Rekomendasi 500×500 px. Link Google Drive publik juga bisa.'});
+
+/* ============ generic list panel ============ */
+const LP={},PS={};
+function panelHTML(id){
+  const c=LP[id],view=c.view?c.view():{rows:c.arr().map((o,i)=>({o,i}))},arr=c.arr();
+  const peers=(o)=>c.peers?arr.map((x,i)=>c.peers(x,o)?i:-1).filter(i=>i>=0):arr.map((_,i)=>i);
+  const rows=view.rows.map(({o,i})=>{const pi=peers(o),p=pi.indexOf(i);
+    return `<div class="lrow"><span class="lic">${c.rowIc?c.rowIc(o):UI.icon(o.icon,o.img)}</span><span class="lt"><b>${E(c.rowT(o)||'(tanpa judul)')}</b><small>${c.rowS?c.rowS(o):''}</small></span><span class="acts">
+     <button class="ib" data-lp="${id}" data-a="up" data-i="${i}" aria-label="Naik" ${p<=0?'disabled':''}>${UI.i('up')}</button>
+     <button class="ib" data-lp="${id}" data-a="dn" data-i="${i}" aria-label="Turun" ${p>=pi.length-1?'disabled':''}>${UI.i('down')}</button>
+     <button class="ib" data-lp="${id}" data-a="ed" data-i="${i}" aria-label="Ubah">${UI.i('pen')}</button>
+     <button class="ib del" data-lp="${id}" data-a="del" data-i="${i}" aria-label="Hapus">${UI.i('trash')}</button></span></div>`}).join('');
+  return `<section class="glass apanel" id="lp-${id}"><h3>${E(c.title)} <span class="hint" style="text-transform:none;letter-spacing:0">(${arr.length})</span></h3><p class="hint">${c.sub}</p>
+   <div class="bar">${view.bar||''}<span class="grow"></span>${(c.tools||'')}<button class="btn btn-primary btn-sm" data-lp="${id}" data-a="add">${UI.i('plus')} ${E(c.addLabel)}</button></div>
+   ${rows||`<div class="empty">Belum ada isi. Tekan "${E(c.addLabel)}".</div>`}${view.foot||''}</section>`}
+function renderPanel(id){const el=$('#lp-'+id);if(el){el.outerHTML=panelHTML(id);bindPanel(id)}}
+function bindPanel(id){const c=LP[id];if(c.bind)c.bind()}
+document.addEventListener('click',guard(async e=>{
+  const b=e.target.closest('[data-lp]');if(!b)return;const id=b.dataset.lp,c=LP[id],a=b.dataset.a,i=+b.dataset.i,arr=c.arr();
+  if(a==='add'){const o=c.make();return openForm({title:c.addLabel,schema:c.schema(),obj:o,onSave:async n=>{arr.push(n);await save();renderPanel(id);if(c.after)c.after()}})}
+  if(a==='ed')return openForm({title:'Ubah',schema:c.schema(),obj:arr[i],onSave:async n=>{arr[i]=n;await save();renderPanel(id);if(c.after)c.after()}});
+  if(a==='del'){const msg=c.delMsg?c.delMsg(arr[i]):'Hapus item ini?';if(!await UI.confirm(msg,'Hapus'))return;if(c.onDel)c.onDel(arr[i]);arr.splice(i,1);await save();renderPanel(id);if(c.after)c.after();return}
+  if(a==='up'||a==='dn'){const o=arr[i],pi=arr.map((x,k)=>(!c.peers||c.peers(x,o))?k:-1).filter(k=>k>=0),p=pi.indexOf(i),t=pi[p+(a==='up'?-1:1)];if(t==null)return;[arr[i],arr[t]]=[arr[t],arr[i]];await save();renderPanel(id)}
+}));
+
+/* ============ tab: Tampilan Toko ============ */
+function defLists(){
+  LP.banner={fa:'fa-images',title:'Banner slider berjalan',sub:'Banner yang bergeser otomatis di halaman toko.',addLabel:'Tambah banner',arr:()=>D.banners,rowT:o=>o.title,rowS:o=>E(o.sub),make:()=>({id:'b'+Date.now().toString(36),title:'',sub:'',img:'',url:''}),
+    schema:()=>[T('title','Judul banner',{req:1,max:120}),T('sub','Teks kecil',{max:200}),IMG_('img'),URL_('url','Link saat banner diklik (opsional)')]};
+  LP.group={fa:'fa-layer-group',title:'Kelompok produk (kategori)',sub:'Kelompokkan produk sesuai kategori agar member tidak bingung.',addLabel:'Tambah kategori',arr:()=>D.groups,rowT:o=>o.title,rowS:o=>D.items.filter(i=>i.group===o.id).length+' produk',make:()=>({id:'g'+Date.now().toString(36),icon:'📦',title:''}),
+    schema:()=>[T('title','Nama kategori',{req:1,max:80}),ICON_('icon')],delMsg:o=>`Hapus kategori "${o.title}" beserta ${D.items.filter(i=>i.group===o.id).length} produk di dalamnya?`,onDel:o=>{D.items=D.items.filter(i=>i.group!==o.id)},after:()=>renderPanel('item')};
+  LP.menu={fa:'fa-compass',title:'Navigasi utama',sub:'Menu ikon di halaman utama. Bisa membuka popup teks, melompat ke bagian, membuka link, atau chat WhatsApp.',addLabel:'Tambah menu',arr:()=>D.menu,rowT:o=>o.title,rowS:o=>E(o.sub)+' · '+({popup:'popup',section:'ke bagian '+o.target,link:o.target||'link belum diisi',wa:'WhatsApp'})[o.type],make:()=>({id:'m'+Date.now().toString(36),icon:'fa-link',img:'',title:'',sub:'',type:'link',target:'',html:''}),
+    schema:()=>[T('title','Judul menu',{req:1,max:40}),T('sub','Deskripsi singkat',{max:80}),
+     {k:'type',label:'Aksi saat diklik',type:'select',opts:[['popup','Buka pesan popup'],['section','Lompat ke bagian halaman'],['link','Buka link'],['wa','Chat WhatsApp admin']]},
+     {k:'target',label:'Bagian tujuan',type:'select',opts:[['produk','Katalog produk'],['materi','Modul materi']],showIf:v=>v.type==='section'},
+     {k:'target',label:'Link tujuan (https://...)',type:'url',ph:'https://',showIf:v=>v.type==='link'},
+     {k:'target',label:'Pesan WhatsApp yang diisi otomatis',type:'area',showIf:v=>v.type==='wa'},
+     {k:'html',label:'Editor teks popup (format ala Word)',type:'rich',showIf:v=>v.type==='popup'},ICON_('icon'),IMG_('img')]};
+  LP.materi={fa:'fa-circle-play',title:'Modul materi belajar',sub:'Urutan langkah belajar. Isi link YouTube dan/atau Google Drive/PDF.',addLabel:'Tambah materi',arr:()=>D.materi,rowIc:()=>'▶',rowT:o=>o.label+': '+o.title,rowS:o=>o.yt?'🎬 '+E(o.yt):(o.drive?'📄 '+E(o.drive):'<i>link belum diisi</i>'),make:()=>({id:'t'+Date.now().toString(36),label:'Step '+(D.materi.length+1),title:'',yt:'',drive:''}),
+    schema:()=>[T('label','Label urutan',{ph:'Step 1',max:30}),T('title','Judul materi',{req:1,max:120}),URL_('yt','Opsi 1: link video YouTube',{ph:'https://www.youtube.com/watch?v=...',hint:'Link biasa (watch, youtu.be, embed) otomatis diubah menjadi pemutar.'}),URL_('drive','Opsi 2: link Google Drive / PDF / dokumen',{hint:'Pastikan akses Drive diatur "Siapa saja yang memiliki link".'})]};
+  const gopts=()=>D.groups.map(g=>[g.id,g.title]);
+  PS.item={q:'',g:'',page:0};
+  LP.item={fa:'fa-boxes-stacked',title:'Koleksi produk',sub:'Semua produk di katalog member. Ubah nama dan isi link milikmu sendiri di sini.',addLabel:'Tambah produk',arr:()=>D.items,rowT:o=>o.title,rowS:o=>o.url?E(o.url):'<i style="color:var(--warning)">link belum diisi</i>',
+    peers:(x,o)=>x.group===o.group,
+    make:()=>({id:'i'+Date.now().toString(36),group:PS.item.g||(D.groups[0]||{}).id||'',title:'',icon:'📦',img:'',url:'',action:'Lihat Produk',color:'#22d3ee'}),
+    schema:()=>[T('title','Judul produk',{req:1,max:120}),{k:'group',label:'Kategori',type:'select',opts:gopts},URL_('url','Link produk (Drive/Google Sites/dll)'),T('action','Teks tombol',{max:24,ph:'Lihat Produk'}),ICON_('icon'),IMG_('img'),{k:'color',label:'Warna latar ikon',type:'color'}],
+    view(){const p=PS.item,all=D.items.map((o,i)=>({o,i})).filter(({o})=>(!p.g||o.group===p.g)&&(!p.q||o.title.toLowerCase().includes(p.q.toLowerCase())));
+      const per=40,pages=Math.max(1,Math.ceil(all.length/per));if(p.page>=pages)p.page=pages-1;const rows=all.slice(p.page*per,p.page*per+per);
+      return {rows,bar:`<input class="input grow" id="iq" type="search" placeholder="Cari produk..." value="${E(p.q)}" style="max-width:240px"><select class="input" id="ig" style="width:auto"><option value="">Semua kategori</option>${D.groups.map(g=>`<option value="${E(g.id)}" ${p.g===g.id?'selected':''}>${E(g.title)}</option>`).join('')}</select>`,
+        foot:pages>1?`<div class="row" style="justify-content:center;margin-top:10px"><button class="btn btn-secondary btn-sm" id="ipp" ${p.page<=0?'disabled':''}>←</button><span class="hint">Hal ${p.page+1}/${pages} · ${all.length} produk</span><button class="btn btn-secondary btn-sm" id="inn" ${p.page>=pages-1?'disabled':''}>→</button></div>`:''}},
+    tools:`<button class="btn btn-secondary btn-sm" id="ibk">Impor massal</button><button class="btn btn-warn btn-sm" id="irs">Reset produk</button>`,
+    bind(){const p=PS.item,re=()=>renderPanel('item');
+      const q=$('#iq');if(q)q.oninput=()=>{p.q=q.value;p.page=0;clearTimeout(q._t);q._t=setTimeout(()=>{re();const n=$('#iq');if(n){n.focus();n.setSelectionRange(99,99)}},250)};
+      const g=$('#ig');if(g)g.onchange=()=>{p.g=g.value;p.page=0;re()};
+      const a=$('#ipp'),b=$('#inn');if(a)a.onclick=()=>{p.page--;re()};if(b)b.onclick=()=>{p.page++;re()};
+      $('#irs').onclick=guard(async()=>{if(!await UI.confirm('Kembalikan semua kategori & produk ke daftar awal bawaan? Link yang sudah kamu isi akan hilang dari draft.','Reset'))return;const r=await RD.rpc('content.reset','produk');if(!r.ok)throw new Error(r.error);await loadDraft();shell()});
+      $('#ibk').onclick=()=>importBulk()}};
+}
+function importBulk(){
+  if(!D.groups.length)return UI.toast('Buat kategori dulu.');
+  openForm({title:'Impor produk massal',saveLabel:'Impor ke Draft',obj:{group:PS.item.g||D.groups[0].id,text:''},
+   schema:[{k:'group',label:'Masukkan ke kategori',type:'select',opts:()=>D.groups.map(g=>[g.id,g.title])},{k:'text',label:'Satu produk per baris: Judul | link',type:'area',rows:10,req:1,ph:'Template CV | https://drive.google.com/...\nPlanner Harian | https://...',hint:'Link boleh dikosongkan. Maksimal 500 baris sekali impor.'}],
+   onSave:async v=>{const lines=v.text.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,500);let n=0;
+     lines.forEach(l=>{const [t,u]=l.split('|').map(s=>(s||'').trim());if(!t)return;D.items.push({id:'i'+Date.now().toString(36)+n,group:v.group,title:t.slice(0,120),icon:'📦',img:'',url:/^https?:\/\//i.test(u||'')?u:'',action:'Lihat Produk',color:['#8b5cf6','#22d3ee','#ec4899','#f59e0b','#10b981'][n%5]});n++});
+     if(!n)throw new Error('Tidak ada baris yang valid.');await save();renderPanel('item');UI.toast(n+' produk ditambahkan ke draft')}})}
+
+function heroPanel(){const h=D.hero;
+  return `<section class="glass apanel" id="hero-p"><h3>Pengaturan toko</h3><p class="hint">Nama, logo, tema, dan statistik yang tampil di bagian atas halaman toko.</p>
+  <div class="row" style="margin-bottom:14px"><b>Tema tampilan:</b><div class="seg" style="min-width:220px"><button class="btn btn-sm ${D.theme==='light'?'btn-primary':'btn-secondary'}" data-th="light">☀️ Terang</button><button class="btn btn-sm ${D.theme==='dark'?'btn-primary':'btn-secondary'}" data-th="dark">🌙 Gelap</button></div></div>
+  <div class="lrow"><span class="lic">${h.logo?UI.icon('',h.logo):'🏪'}</span><span class="lt"><b>${E(h.name)}</b><small>${h.tags.map(E).join(' · ')}</small></span><span class="acts"><button class="ib" id="hed" aria-label="Ubah">${UI.i('pen')}</button></span></div></section>`}
+function heroForm(){const h=D.hero,st=[0,1,2].map(i=>h.stats[i]||{icon:'',label:'',value:''});
+  const flat={name:h.name,logo:h.logo,t0:h.tags[0]||'',t1:h.tags[1]||'',t2:h.tags[2]||'',ctaLabel:h.ctaLabel,ctaUrl:h.ctaUrl};
+  const sch=[T('name','Nama toko / brand',{req:1,max:60}),IMG_('logo'),T('t0','Tag 1',{max:30}),T('t1','Tag 2',{max:30}),T('t2','Tag 3',{max:30}),T('ctaLabel','Teks tombol pojok kanan atas (opsional)',{max:30}),URL_('ctaUrl','Link tombol pojok')];
+  st.forEach((s,i)=>{flat['si'+i]=s.icon;flat['sl'+i]=s.label;flat['sv'+i]=s.value;sch.push(T('sl'+i,`Statistik ${i+1}: label`,{max:40,hint:i===0?'Kosongkan label untuk menyembunyikan statistik.':''}),T('sv'+i,`Statistik ${i+1}: angka`,{max:20,hint:'Kosongkan untuk hitung otomatis (jumlah produk / materi).'}),{...ICON_('si'+i),label:`Statistik ${i+1}: ikon`})});
+  openForm({title:'Pengaturan toko',schema:sch,obj:flat,onSave:async v=>{D.hero={...D.hero,name:v.name,logo:v.logo,tags:[v.t0,v.t1,v.t2].filter(Boolean),ctaLabel:v.ctaLabel,ctaUrl:v.ctaUrl,stats:[0,1,2].map(i=>({icon:v['si'+i],label:v['sl'+i],value:v['sv'+i]})).filter(s=>s.label)};await save();$('#brand').innerHTML=UI.brandHTML(D.hero.name,D.hero.logo);$('#hero-p').outerHTML=heroPanel();bindHero()}})}
+function bindHero(){$('#hed').onclick=heroForm;document.querySelectorAll('[data-th]').forEach(b=>b.onclick=guard(async()=>{D.theme=b.dataset.th;UI.applyTheme(D.theme);await save();$('#hero-p').outerHTML=heroPanel();bindHero()}))}
+
+async function tToko(){
+  defLists();
+  $('#pane').innerHTML=pubBar()+heroPanel()+['banner','group','menu','materi','item'].map(panelHTML).join('');
+  bindBar();bindHero();['banner','group','menu','materi','item'].forEach(bindPanel)}
+
+/* ============ tab: Halaman Publik ============ */
+function sitePanel(id,fa,title,sub,summary,formFn){return `<section class="glass apanel" id="sp-${id}"><h3>${E(title)}</h3><p class="hint">${sub}</p><div class="lrow"><span class="lt"><b>${summary}</b></span><span class="acts"><button class="ib" data-sp="${id}" aria-label="Ubah">${UI.i('pen')}</button></span></div></section>`}
+const SP={};
+async function tHalaman(){
+  const s=D.site;
+  const lists={
+   service:{fa:'fa-handshake',title:'Kartu layanan (beranda)',sub:'Kartu yang tampil di bagian "Layanan kami".',addLabel:'Tambah layanan',arr:()=>s.services,rowT:o=>o.title,rowS:o=>E(o.badge)+' · '+E(o.cat),make:()=>({id:'s'+Date.now().toString(36),cat:'produk',icon:'📦',title:'',text:'',badge:'',url:''}),schema:()=>[T('title','Judul',{req:1,max:60}),{k:'text',label:'Deskripsi',type:'area',max:240},T('badge','Label (mis. Tersedia / Segera hadir)',{max:24}),{k:'cat',label:'Kategori filter',type:'select',opts:[['produk','Produk Digital'],['video','Video AI'],['app','Aplikasi Web']]},URL_('url','Link tombol (kosongkan jika belum tersedia)',{hint:'Contoh: produk.html'}),ICON_('icon')]},
+   faq:{fa:'fa-circle-question',title:'Pertanyaan umum (FAQ)',sub:'Tampil di beranda dan halaman produk.',addLabel:'Tambah FAQ',arr:()=>s.faq,rowIc:()=>'❓',rowT:o=>o.q,rowS:o=>E(o.a),make:()=>({id:'f'+Date.now().toString(36),q:'',a:''}),schema:()=>[T('q','Pertanyaan',{req:1,max:200}),{k:'a',label:'Jawaban',type:'area',rows:4,req:1}]},
+   pain:{fa:'fa-triangle-exclamation',title:'Masalah umum (halaman produk)',sub:'Kartu "Kenapa banyak yang berhenti di awal".',addLabel:'Tambah poin',arr:()=>s.sales.pains,rowT:o=>o.title,rowS:o=>E(o.text),make:()=>({id:'p'+Date.now().toString(36),icon:'🧭',title:'',text:''}),schema:()=>[T('title','Judul',{req:1,max:80}),{k:'text',label:'Keterangan',type:'area'},ICON_('icon')]},
+   benefit:{fa:'fa-gift',title:'Yang didapat (halaman produk)',sub:'Kartu manfaat paket.',addLabel:'Tambah manfaat',arr:()=>s.sales.benefits,rowT:o=>o.title,rowS:o=>E(o.text),make:()=>({id:'bn'+Date.now().toString(36),icon:'🎁',title:'',text:''}),schema:()=>[T('title','Judul',{req:1,max:80}),{k:'text',label:'Keterangan',type:'area'},ICON_('icon')]},
+   testi:{fa:'fa-comment-dots',title:'Testimoni',sub:'Isi hanya testimoni asli dari pelanggan nyata. Bagian ini tersembunyi selama kosong.',addLabel:'Tambah testimoni',arr:()=>s.testimonials,rowIc:()=>'❝',rowT:o=>o.name,rowS:o=>E(o.text),make:()=>({id:'tt'+Date.now().toString(36),name:'',text:''}),schema:()=>[T('name','Nama',{req:1,max:60}),{k:'text',label:'Isi testimoni',type:'area',req:1,rows:4}]}};
+  Object.entries(lists).forEach(([k,v])=>LP['s_'+k]=v);
+  $('#pane').innerHTML=pubBar()+
+   sitePanel('home','fa-house','Teks beranda','Judul besar dan tombol di halaman depan.',E(s.home.title),0)+panelHTML('s_service')+
+   sitePanel('steps','fa-list-ol','Cara membeli','Langkah-langkah di beranda (satu baris = satu langkah).',s.steps.length+' langkah',0)+
+   panelHTML('s_faq')+sitePanel('guar','fa-shield-halved','Garansi',"Hanya tampilkan jika benar-benar kamu penuhi.",s.guarantee.enabled?'Tampil: '+E(s.guarantee.text.slice(0,60)):'Disembunyikan',0)+
+   sitePanel('sales','fa-bullhorn','Teks halaman produk','Judul, pengantar, dan daftar "cocok / kurang cocok".',E(s.sales.title),0)+panelHTML('s_pain')+panelHTML('s_benefit')+panelHTML('s_testi')+
+   sitePanel('terms','fa-file-contract','Syarat & Privasi','Teks halaman syarat.',s.terms.length+' karakter',0);
+  bindBar();Object.keys(lists).forEach(k=>bindPanel('s_'+k));
+  const sv=guard(async()=>{await save();tab==='halaman'&&tHalaman()});
+  SP.home=()=>openForm({title:'Teks beranda',obj:s.home,schema:[T('title','Judul besar',{req:1,max:160}),{k:'lead',label:'Kalimat pengantar',type:'area'},T('cta1','Teks tombol utama',{max:40}),T('cta2','Teks tombol kedua',{max:40})],onSave:async v=>{s.home=v;await sv()}});
+  SP.steps=()=>openForm({title:'Cara membeli',obj:{steps:s.steps},schema:[{k:'steps',label:'Satu langkah per baris',type:'lines',rows:8}],onSave:async v=>{s.steps=v.steps;await sv()}});
+  SP.guar=()=>openForm({title:'Garansi',obj:s.guarantee,schema:[{k:'enabled',label:'Tampilkan garansi di beranda & halaman produk',type:'bool'},{k:'text',label:'Teks garansi',type:'area'}],onSave:async v=>{s.guarantee=v;await sv()}});
+  SP.sales=()=>openForm({title:'Teks halaman produk',obj:{eyebrow:s.sales.eyebrow,title:s.sales.title,lead:s.sales.lead,fit:s.sales.fit,notfit:s.sales.notfit},schema:[T('eyebrow','Label kecil',{max:40}),T('title','Judul besar',{req:1,max:160}),{k:'lead',label:'Pengantar',type:'area'},{k:'fit',label:'Cocok untukmu jika (satu per baris)',type:'lines'},{k:'notfit',label:'Kurang cocok jika (satu per baris)',type:'lines'}],onSave:async v=>{Object.assign(s.sales,v);await sv()}});
+  SP.terms=()=>openForm({title:'Syarat & Privasi',obj:{terms:s.terms},schema:[{k:'terms',label:'Isi halaman',type:'area',rows:14}],onSave:async v=>{s.terms=v.terms;await sv()}});
+  document.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>SP[b.dataset.sp]());
+}
+
+/* ============ tab: Pesanan ============ */
+let USERS={},OF='all';
+async function tPesanan(){
+  const [o,u]=await Promise.all([RD.orders.list(),RD.users.list()]);u.forEach(x=>USERS[x.id]=x.username);
+  const paid=o.filter(x=>x.status==='paid'),need=o.filter(x=>['pending','expired'].includes(x.status)&&x.reported);
+  const l=o.filter(x=>OF==='all'||x.status===OF);
+  $('#pane').innerHTML=`<h2>Pesanan</h2><div class="kpis"><div class="glass kpi"><strong>${rp(paid.reduce((a,b)=>a+b.amount,0))}</strong><span>Pendapatan terverifikasi</span></div><div class="glass kpi"><strong>${paid.length}</strong><span>Pesanan lunas</span></div><div class="glass kpi"><strong>${need.length}</strong><span>Menunggu verifikasi</span></div><div class="glass kpi"><strong>${u.filter(x=>x.role==='member'&&x.status==='active').length}</strong><span>Member aktif</span></div></div>
+  ${!SET.waNumber?'<div class="glass pad" style="border-color:var(--warning);margin-bottom:16px">⚠️ Nomor WhatsApp admin belum diisi, tombol "Saya sudah transfer" tidak berfungsi. Isi di tab Pembayaran.</div>':''}
+  <div class="filters" id="of">${['all','pending','paid','rejected','expired','refunded'].map(k=>`<button class="chip" aria-pressed="${k===OF}" data-f="${k}">${k==='all'?'Semua':STAT[k][1]}</button>`).join('')}</div>
+  ${l.length?`<div class="glass tablewrap"><table><thead><tr><th>ID</th><th>User</th><th>Nominal</th><th>Dibuat</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${l.map(x=>`<tr><td><b>${E(x.id)}</b>${x.coupon?`<div class="hint">kupon ${E(x.coupon)}</div>`:''}</td><td>${E(x.username||USERS[x.userId]||'(dihapus)')}</td><td>${rp(x.amount)}</td><td>${RD.util.dt(x.created)}${x.reported?'<div class="hint">konfirmasi terkirim</div>':''}</td><td>${bd(x.status)}</td><td><div class="actions">${['pending','expired'].includes(x.status)?`<button class="btn btn-primary btn-sm" data-o="ap" data-id="${E(x.id)}">Setujui</button>`:''}${x.status==='pending'?`<button class="btn btn-danger btn-sm" data-o="rj" data-id="${E(x.id)}">Tolak</button>`:''}${x.status==='paid'?`<button class="btn btn-danger btn-sm" data-o="rf" data-id="${E(x.id)}">Refund</button>`:''}</div></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty glass">Belum ada pesanan.</div>'}`;
+  document.querySelectorAll('#of .chip').forEach(c=>c.onclick=()=>{OF=c.dataset.f;tPesanan()});
+  document.querySelectorAll('[data-o]').forEach(b=>b.onclick=guard(async()=>{const id=b.dataset.id,a=b.dataset.o,x=o.find(z=>z.id===id);
+    if(a==='ap'){if(!await UI.confirm(`Setujui ${id} (${rp(x.amount)})? Akun member akan aktif.`,'Setujui'))return;const r=await RD.orders.approve(id);if(!r.ok)throw new Error(r.error);UI.toast('Disetujui, akun aktif')}
+    if(a==='rj'){if(!await UI.confirm('Tolak pesanan ini?','Tolak'))return;await RD.orders.reject(id)}
+    if(a==='rf'){if(!await UI.confirm('Tandai refund dan nonaktifkan akun? Pengembalian uang dilakukan manual.','Refund'))return;await RD.orders.refund(id)}
+    SET=await RD.settings.get();tPesanan()}));
+}
+/* ============ tab: Member ============ */
+async function tMember(){
+  const l=(await RD.users.list()).filter(u=>u.role==='member').sort((a,b)=>b.created.localeCompare(a.created));
+  $('#pane').innerHTML=`<h2>Member</h2>${l.length?`<div class="glass tablewrap"><table><thead><tr><th>Username</th><th>Status</th><th>Daftar</th><th>Aksi</th></tr></thead><tbody>${l.map(u=>`<tr><td>${E(u.username)}</td><td>${bd(u.status)}</td><td>${RD.util.dt(u.created)}</td><td><div class="actions">${u.status!=='active'?`<button class="btn btn-secondary btn-sm" data-a="act" data-id="${u.id}">Aktifkan</button>`:`<button class="btn btn-secondary btn-sm" data-a="sus" data-id="${u.id}">Nonaktifkan</button>`}<button class="btn btn-secondary btn-sm" data-a="pw" data-id="${u.id}">Reset password</button><button class="btn btn-danger btn-sm" data-a="del" data-id="${u.id}">Hapus</button></div></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty glass">Belum ada member.</div>'}`;
+  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=guard(async()=>{const id=b.dataset.id,a=b.dataset.a;
+    if(a==='act')await RD.users.setStatus(id,'active');
+    if(a==='sus'){if(!await UI.confirm('Nonaktifkan member ini?'))return;await RD.users.setStatus(id,'suspended')}
+    if(a==='del'){if(!await UI.confirm('Hapus member dan pesanannya? Tidak bisa dibatalkan.','Hapus'))return;await RD.users.remove(id)}
+    if(a==='pw')return openForm({title:'Reset password member',saveLabel:'Simpan',obj:{pw:''},schema:[{k:'pw',label:'Password baru (min. 6 karakter)',type:'text',req:1}],onSave:async v=>{const r=await RD.users.resetPassword(id,v.pw);if(!r.ok)throw new Error(r.error);UI.toast('Password diganti')}});
+    tMember()}));
+}
+/* ============ tab: Kupon ============ */
+async function tKupon(){
+  const l=await RD.coupons.list();
+  $('#pane').innerHTML=`<div class="row between"><h2>Kupon</h2><button class="btn btn-primary btn-sm" id="ak">+ Kupon</button></div>${l.length?`<div class="glass tablewrap" style="margin-top:12px"><table><thead><tr><th>Kode</th><th>Potongan</th><th>Dipakai</th><th>Status</th><th></th></tr></thead><tbody>${l.map(c=>`<tr><td><b>${E(c.code)}</b></td><td>${c.type==='persen'?c.value+'%':rp(c.value)}</td><td>${c.used||0}${c.max?' / '+c.max:''}</td><td>${c.active?'<span class="badge ok">Aktif</span>':'<span class="badge soon">Off</span>'}</td><td><div class="actions"><button class="btn btn-secondary btn-sm" data-t="${E(c.code)}">${c.active?'Matikan':'Aktifkan'}</button><button class="btn btn-danger btn-sm" data-d="${E(c.code)}">Hapus</button></div></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty glass" style="margin-top:12px">Belum ada kupon.</div>'}`;
+  $('#ak').onclick=()=>openForm({title:'Kupon baru',saveLabel:'Simpan',obj:{code:'',type:'nominal',value:0,max:0},schema:[T('code','Kode',{req:1,max:20}),{k:'type',label:'Jenis',type:'select',opts:[['nominal','Nominal (Rp)'],['persen','Persen (%)']]},{k:'value',label:'Nilai potongan',type:'num',req:1},{k:'max',label:'Batas pemakaian (0 = tanpa batas)',type:'num'}],onSave:async v=>{const r=await RD.coupons.save({...v,active:true});if(!r.ok)throw new Error(r.error);tKupon()}});
+  document.querySelectorAll('[data-t]').forEach(b=>b.onclick=guard(async()=>{const c=l.find(x=>x.code===b.dataset.t);await RD.coupons.save({code:c.code,active:!c.active});tKupon()}));
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=guard(async()=>{if(await UI.confirm('Hapus kupon?','Hapus')){await RD.coupons.remove(b.dataset.d);tKupon()}}));
+}
+/* ============ tab: Pembayaran ============ */
+async function tBayar(){
+  const s=SET,ck=(n,l,v)=>`<label class="check" style="margin-bottom:10px"><input type="checkbox" name="${n}" ${v?'checked':''}> ${l}</label>`,fl=(l,n,v,x='')=>`<div class="field"><label>${l}</label><input class="input" name="${n}" value="${E(v)}" ${x}></div>`;
+  $('#pane').innerHTML=`<h2>Harga &amp; pembayaran</h2><form id="sf" novalidate class="glass pad"><p class="hint" style="margin-bottom:12px">Pengaturan di tab ini langsung berlaku (tidak lewat draft).</p>
+  <div class="formgrid">${fl('WhatsApp admin (628xxx)','waNumber',s.waNumber,'inputmode="numeric" placeholder="6281234567890"')}${fl('Harga jual (Rp)','price',s.price,'type="number" min="1"')}${fl('Harga coret (Rp)','originalPrice',s.originalPrice,'type="number" min="0"')}${fl('Batas waktu bayar (menit)','payWindowMin',s.payWindowMin,'type="number" min="5"')}</div>
+  ${ck('uniqueCode','Tambahkan kode unik 1–999 ke nominal transfer',s.uniqueCode)}${ck('stockEnabled','Tampilkan sisa kuota (berkurang tiap pesanan lunas)',s.stockEnabled)}<div class="formgrid">${fl('Sisa kuota','stockLeft',s.stockLeft,'type="number" min="0"')}</div>
+  <h3 style="margin:18px 0 10px">Metode pembayaran</h3>
+  ${s.payments.map((p,i)=>`<div class="glass pad" style="margin-bottom:12px;padding:14px"><b>${E(p.label)}</b><div class="formgrid">${fl('Nama bank / dompet','pn'+i,p.name)}${fl('Nomor rekening / HP','pq'+i,p.number)}${fl('Atas nama','ph'+i,p.holder)}</div><div class="field"><label>Gambar QR (maks 300 KB)</label><input class="input" type="file" accept="image/png,image/jpeg,image/webp" data-qr="${i}">${p.qr?`<img class="qr" style="margin:8px 0 0;max-width:120px" src="${E(p.qr)}" alt="QR tersimpan"><button type="button" class="btn btn-danger btn-sm" data-rq="${i}" style="margin-top:6px">Hapus QR</button>`:''}</div></div>`).join('')}
+  <div class="err" id="se" role="alert"></div><button class="btn btn-primary">Simpan pengaturan</button></form>
+  <form id="pf" class="glass pad" style="margin-top:20px" novalidate><h3 style="margin-bottom:10px">Ganti password admin</h3>${fl('Password lama','op','','type="password" autocomplete="current-password"')}${fl('Password baru (min. 8 karakter)','pw','','type="password" autocomplete="new-password"')}<div class="err" id="pe" role="alert"></div><button class="btn btn-secondary btn-sm">Ganti password</button></form>`;
+  const QR=s.payments.map(p=>p.qr);
+  document.querySelectorAll('[data-qr]').forEach(inp=>inp.onchange=()=>{const f=inp.files[0];if(!f)return;if(f.size>300*1024){$('#se').textContent='Gambar QR lebih dari 300 KB.';inp.value='';return}const r=new FileReader();r.onload=()=>{QR[+inp.dataset.qr]=r.result;UI.toast('QR dimuat, tekan Simpan')};r.readAsDataURL(f)});
+  document.querySelectorAll('[data-rq]').forEach(b=>b.onclick=()=>{QR[+b.dataset.rq]='';UI.toast('QR dihapus, tekan Simpan');b.remove()});
+  $('#sf').onsubmit=guard(async e=>{e.preventDefault();const f=e.target,g=n=>f[n].value;$('#se').textContent='';
+    const r=await RD.settings.set({waNumber:g('waNumber'),price:+g('price'),originalPrice:+g('originalPrice'),payWindowMin:+g('payWindowMin'),uniqueCode:f.uniqueCode.checked,stockEnabled:f.stockEnabled.checked,stockLeft:+g('stockLeft'),payments:s.payments.map((p,i)=>({...p,name:g('pn'+i),number:g('pq'+i),holder:g('ph'+i),qr:QR[i]||''}))});
+    if(!r.ok){$('#se').textContent=r.error;return}SET=r.settings;UI.toast('Pengaturan disimpan');tBayar()});
+  $('#pf').onsubmit=guard(async e=>{e.preventDefault();const r=await RD.auth.changePassword(e.target.op.value,e.target.pw.value);$('#pe').textContent=r.ok?'':r.error;if(r.ok){UI.toast('Password diganti');e.target.reset()}});
+}
+/* ============ tab: Backup ============ */
+async function tBackup(){
+  $('#pane').innerHTML=`<h2>Backup &amp; pindah data</h2><div class="glass pad"><p class="hint" style="margin-bottom:12px">Unduh backup berkala. Berkas berisi konten, member (password ter-hash), dan pesanan, simpan dengan aman. Memulihkan akan menimpa data dengan kunci yang sama.</p><button class="btn btn-primary btn-sm" id="ex">Unduh backup (.json)</button>
+  <div class="field" style="margin-top:20px"><label>Pulihkan dari backup</label><input class="input" type="file" id="im" accept="application/json"></div><div class="err" id="ie"></div></div>`;
+  $('#ex').onclick=guard(async()=>{const b=new Blob([await RD.backup.export()],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='rosba-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(a.href)});
+  $('#im').onchange=guard(async e=>{const f=e.target.files[0];if(!f)return;if(!await UI.confirm('Timpa data dengan backup ini?','Pulihkan'))return;const r=await RD.backup.import(await f.text());if(r.ok){UI.toast('Dipulihkan ('+r.count+' data)');setTimeout(()=>location.reload(),800)}else $('#ie').textContent=r.error});
+}
+const TAB={toko:tToko,halaman:tHalaman,pesanan:tPesanan,member:tMember,kupon:tKupon,bayar:tBayar,backup:tBackup};
+
+/* ============ shell, login, setup ============ */
+async function shell(){
+  $('#root').innerHTML=`<div class="filters" style="margin-top:20px;flex-wrap:nowrap;overflow:auto" id="tabs">${TABS.map(([k,l])=>`<button class="chip" data-tab="${k}" aria-pressed="${k===tab}" style="white-space:nowrap">${l}</button>`).join('')}</div><main id="pane" tabindex="-1"></main>`;
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;shell()});
+  await guard(TAB[tab])();
+}
+function authView(kind,info){
+  $('#out').hidden=true;const setup=kind==='setup';
+  $('#root').innerHTML=`<main class="auth"><div class="glass"><h2 class="center">${setup?'Buat akun admin':'Masuk admin'}</h2><p class="hint center" style="margin-bottom:18px">${setup?'Pertama kali dipakai. Buat akun pengelola. Ini hanya bisa dilakukan sekali.':'Khusus pengelola.'}</p>
+  <form id="f" novalidate><div class="field"><label for="u">Username</label><input class="input" id="u" autocomplete="username" autocapitalize="none"></div>
+  <div class="field"><label for="p">Password${setup?' (min. 8 karakter)':''}</label><input class="input" id="p" type="password" autocomplete="${setup?'new-password':'current-password'}"></div>
+  ${setup&&info.needsKey?'<div class="field"><label for="k">Kunci setup</label><input class="input" id="k" type="password" autocomplete="off"><span class="hint">Nilai SETUP_KEY yang kamu atur di Cloudflare.</span></div>':''}
+  <div class="err" id="e" role="alert"></div><button class="btn btn-primary btn-block" id="b">${setup?'Buat admin':'Masuk'}</button></form></div></main>`;
+  $('#f').onsubmit=async e=>{e.preventDefault();$('#e').textContent='';const b=$('#b');b.disabled=true;
+    try{const r=setup?await RD.setup.create($('#u').value,$('#p').value,$('#k')?$('#k').value:''):await RD.auth.login($('#u').value,$('#p').value,false);
+      if(!r.ok){$('#e').textContent=r.error;return}
+      if(r.user.role!=='admin'){await RD.auth.logout();$('#e').textContent='Akun ini bukan admin.';return}
+      boot()}catch(x){$('#e').textContent=x.message}finally{b.disabled=false}};
+}
+async function boot(){
+  me=await RD.auth.me();
+  if(!me||me.role!=='admin'||me.status!=='active'){const st=await RD.setup.status();return authView(st.needsSetup?'setup':'login',st)}
+  $('#who').textContent=me.username;$('#out').hidden=false;
+  $('#out').onclick=async()=>{await RD.auth.logout();boot()};
+  [SET]=await Promise.all([RD.settings.get(),loadDraft()]);
+  $('#brand').innerHTML=UI.brandHTML(D.hero.name,D.hero.logo);
+  await shell();
+}
+(async()=>{await RD.init();if(RD.mode==='demo')$('#demo').hidden=false;
+  try{const {content:C}=await RD.content.get();UI.applyTheme(C.theme);$('#brand').innerHTML=UI.brandHTML(C.hero.name,C.hero.logo)}catch(e){}
+  await boot()})().catch(x=>{$('#root').innerHTML='<p class="err" style="padding:30px">'+E(x.message)+'</p>'});
+</script></body></html>

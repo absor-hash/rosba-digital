@@ -1,0 +1,32 @@
+<!doctype html><html lang="id" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#061226"><meta name="robots" content="noindex"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="css/app.css"><title>Beranda</title></head><body>
+<header class="top"><div class="wrap"><span id="brand"></span>
+<nav class="nav" aria-label="Menu utama"><a class="hide-m" href="#layanan">Layanan</a><a class="hide-m" href="#cara">Cara beli</a><a class="hide-m" href="#faq">FAQ</a><a class="hide-m" href="masuk.html">Masuk</a><a class="btn btn-primary btn-sm" href="masuk.html?daftar=produk">Daftar</a></nav></div></header>
+<main>
+<section class="hero"><div class="wrap">
+  <div class="tags" id="tags" style="margin-bottom:16px"></div>
+  <h1 id="h1"></h1><p class="lead" id="lead" style="margin-top:16px"></p>
+  <div class="cta"><a class="btn btn-primary" id="c1" href="masuk.html?daftar=produk"></a><a class="btn btn-secondary" id="c2" href="produk.html"></a></div>
+</div></section>
+<section id="layanan" style="padding-top:var(--s5)"><div class="wrap"><h2>Layanan kami</h2>
+  <div class="filters" role="group" aria-label="Filter kategori" id="filters"><button class="chip" aria-pressed="true" data-f="all">Semua</button><button class="chip" aria-pressed="false" data-f="video">Video AI</button><button class="chip" aria-pressed="false" data-f="produk">Produk Digital</button><button class="chip" aria-pressed="false" data-f="app">Aplikasi Web</button></div>
+  <div class="grid g3" id="cards"></div></div></section>
+<section id="cara"><div class="wrap"><h2>Cara membeli</h2><ol class="steps glass pad" id="steps"></ol></div></section>
+<section id="garansi" hidden><div class="wrap"><div class="glass pad"><h3>🛡️ Garansi</h3><p class="hint" id="gtext" style="margin-top:8px"></p></div></div></section>
+<section id="faq"><div class="wrap"><h2>Pertanyaan umum</h2><div id="faqs"></div></div></section>
+</main><div id="foot"></div>
+<script src="js/core.js"></script><script src="js/store.js"></script><script src="js/ui.js"></script>
+<script>
+const E=UI.E,$=s=>document.querySelector(s);
+(async()=>{
+  await RD.init();const {content:C}=await RD.content.get();UI.applyTheme(C.theme);const h=C.hero,s=C.site;
+  document.title=h.name;$('#brand').innerHTML=UI.brandHTML(h.name,h.logo);$('#foot').innerHTML=UI.footer(h.name);
+  $('#tags').innerHTML=h.tags.map(t=>'<span class="tag">'+E(t)+'</span>').join('');
+  $('#h1').textContent=s.home.title;$('#lead').textContent=s.home.lead;$('#c1').textContent=s.home.cta1;$('#c2').textContent=s.home.cta2;
+  $('#cards').innerHTML=s.services.map(x=>'<article class="glass card" data-c="'+E(x.cat)+'"><div class="ico">'+UI.icon(x.icon)+'</div>'+(x.badge?'<span class="badge '+(x.url?'':'soon')+'">'+E(x.badge)+'</span>':'')+'<h3 style="margin:10px 0 6px">'+E(x.title)+'</h3><p class="hint" style="margin-bottom:16px">'+E(x.text)+'</p>'+(x.url?'<a class="btn btn-primary btn-sm" href="'+E(x.url)+'">Lihat</a>':'')+'</article>').join('');
+  $('#steps').innerHTML=s.steps.map(x=>'<li><div>'+E(x)+'</div></li>').join('');
+  $('#faqs').innerHTML=s.faq.map(f=>'<details class="glass faq"><summary>'+E(f.q)+'</summary><p>'+E(f.a)+'</p></details>').join('');
+  if(s.guarantee.enabled&&s.guarantee.text){$('#gtext').textContent=s.guarantee.text;$('#garansi').hidden=false}
+  $('#filters').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;document.querySelectorAll('#filters .chip').forEach(c=>c.setAttribute('aria-pressed',c===b));
+    document.querySelectorAll('#cards article').forEach(a=>a.hidden=!(b.dataset.f==='all'||a.dataset.c===b.dataset.f))});
+})().catch(UI.fail);
+</script></body></html>

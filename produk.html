@@ -1,0 +1,32 @@
+<!doctype html><html lang="id" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#061226"><meta name="robots" content="noindex"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="css/app.css"><title>Paket Produk Digital</title></head><body>
+<header class="top"><div class="wrap"><span id="brand"></span><nav class="nav"><a class="hide-m" href="#isi">Isi paket</a><a class="hide-m" href="#harga">Harga</a><a class="btn btn-primary btn-sm" href="masuk.html?daftar=produk">Daftar</a></nav></div></header>
+<main>
+<section class="hero"><div class="wrap"><span class="eyebrow" id="eb"></span><h1 id="h1"></h1><p class="lead" id="lead" style="margin-top:16px"></p><div class="cta"><a class="btn btn-primary" href="#harga">Lihat harga</a></div></div></section>
+<section id="isi" style="padding-top:0"><div class="wrap"><div class="marquee glass" style="padding:14px 0"><div class="track" id="mq"></div></div><div class="stats2 three" style="margin-top:var(--s5)" id="stats"></div></div></section>
+<section id="masalah"><div class="wrap"><h2>Kenapa banyak yang berhenti di awal</h2><div class="grid g3" id="pains"></div></div></section>
+<section id="cocok"><div class="wrap"><div class="grid g2"><div class="glass pad"><h3>✅ Cocok untukmu jika</h3><ul class="checklist" id="fit" style="margin-top:10px"></ul></div><div class="glass pad"><h3>⚠️ Kurang cocok jika</h3><ul class="checklist no" id="nofit" style="margin-top:10px"></ul></div></div></div></section>
+<section><div class="wrap"><h2>Yang kamu dapatkan</h2><div class="grid g2" id="ben"></div></div></section>
+<section id="testi" hidden><div class="wrap"><h2>Kata mitra kami</h2><div class="grid g3" id="tgrid"></div></div></section>
+<section id="harga"><div class="wrap"><div class="glass pad center" style="max-width:480px;margin:auto"><span class="badge">Akses seumur hidup</span><div id="stock" style="margin-top:10px" hidden></div>
+<div class="price" style="margin:var(--s4) 0"><div class="old" id="old"></div><div class="now" id="now"></div></div><a class="btn btn-primary btn-block" href="masuk.html?daftar=produk">Daftar &amp; beli akses</a><p class="hint" id="g" style="margin-top:12px" hidden></p></div></div></section>
+<section id="faq"><div class="wrap"><h2>Pertanyaan umum</h2><div id="faqs"></div></div></section>
+</main><div id="foot"></div>
+<script src="js/core.js"></script><script src="js/store.js"></script><script src="js/ui.js"></script>
+<script>
+const E=UI.E,$=s=>document.querySelector(s);
+(async()=>{
+  await RD.init();const [{content:C},s]=await Promise.all([RD.content.get(),RD.settings.get()]);UI.applyTheme(C.theme);const h=C.hero,S=C.site,sl=S.sales;
+  document.title=sl.eyebrow+' — '+h.name;$('#brand').innerHTML=UI.brandHTML(h.name,h.logo);$('#foot').innerHTML=UI.footer(h.name);
+  $('#eb').textContent=sl.eyebrow;$('#h1').textContent=sl.title;$('#lead').textContent=sl.lead;
+  const names=C.items.slice(0,24).map(i=>'<span class="item">'+UI.icon(i.icon,i.img)+' '+E(i.title)+'</span>').join('');$('#mq').innerHTML=names+names;
+  $('#stats').innerHTML=[['Produk digital di katalog',C.items.length,'📁'],['Materi belajar',C.materi.length,'🎓'],['Kategori produk',C.groups.length,'🗂️']].map(x=>'<div class="glass stat"><span class="sl">'+x[2]+' '+x[0]+'</span><strong>'+x[1]+'</strong></div>').join('');
+  $('#pains').innerHTML=sl.pains.map(p=>'<div class="glass card"><div class="ico">'+UI.icon(p.icon)+'</div><b>'+E(p.title)+'</b><p class="hint">'+E(p.text)+'</p></div>').join('');
+  $('#fit').innerHTML=sl.fit.map(x=>'<li>'+E(x)+'</li>').join('');$('#nofit').innerHTML=sl.notfit.map(x=>'<li>'+E(x)+'</li>').join('');
+  $('#ben').innerHTML=sl.benefits.map(p=>'<div class="glass card"><div class="ico">'+UI.icon(p.icon)+'</div><b>'+E(p.title)+'</b><p class="hint">'+E(p.text)+'</p></div>').join('');
+  if(S.testimonials.length){$('#testi').hidden=false;$('#tgrid').innerHTML=S.testimonials.map(t=>'<div class="glass card"><p>“'+E(t.text)+'”</p><p class="hint" style="margin-top:8px">— '+E(t.name)+'</p></div>').join('')}
+  $('#old').textContent=RD.util.rp(s.originalPrice);$('#now').textContent=RD.util.rp(s.price);
+  if(s.stockEnabled){$('#stock').hidden=false;$('#stock').innerHTML='<span class="badge warn">Sisa kuota '+(+s.stockLeft)+'</span>'}
+  if(S.guarantee.enabled&&S.guarantee.text){$('#g').hidden=false;$('#g').textContent='🛡️ '+S.guarantee.text}
+  $('#faqs').innerHTML=S.faq.map(f=>'<details class="glass faq"><summary>'+E(f.q)+'</summary><p>'+E(f.a)+'</p></details>').join('');
+})().catch(UI.fail);
+</script></body></html>

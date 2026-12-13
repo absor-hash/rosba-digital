@@ -1,0 +1,78 @@
+<!doctype html><html lang="id" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#061226"><meta name="robots" content="noindex"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="css/app.css"><title>Masuk & Daftar</title></head><body>
+<header class="top"><div class="wrap"><span id="brand"></span><nav class="nav"><a href="index.html">← Beranda</a></nav></div></header>
+<main class="auth"><div class="glass" id="view" aria-live="polite"></div></main>
+<script src="js/core.js"></script><script src="js/store.js"></script><script src="js/ui.js"></script>
+<script>
+const $=s=>document.querySelector(s),E=UI.E,V=()=>$('#view'),rp=RD.util.rp;
+let S=null,ctx={user:null,order:null,coupon:'',timer:null,poll:null};
+const params=new URLSearchParams(location.search);
+function stop(){clearInterval(ctx.timer);clearInterval(ctx.poll)}
+function go(step,arg){stop();({login:vLogin,chooser:vChooser,register:vRegister,checkout:vCheckout,pay:vPay})[step](arg)}
+const busy=(b,on,label)=>{b.classList.toggle('loading',on);b.disabled=on;if(label)b.textContent=on?'Memproses...':label};
+
+function vLogin(note){
+  V().innerHTML='<h2 class="center">Masuk ke akun</h2><p class="hint center" style="margin-bottom:20px">Gunakan username dan password yang kamu buat saat mendaftar.</p>'+(note?'<div class="glass pad" style="margin-bottom:16px;padding:14px">'+note+'</div>':'')+
+  '<form id="f" novalidate><div class="field"><label for="u">Username</label><input class="input" id="u" autocomplete="username" autocapitalize="none" required></div><div class="field"><label for="p">Password</label><input class="input" id="p" type="password" autocomplete="current-password" required></div><label class="check" style="margin-bottom:12px"><input type="checkbox" id="r"> Ingat saya di perangkat ini</label><div class="err" id="e" role="alert"></div><button class="btn btn-primary btn-block" id="b">Masuk ke dashboard</button></form><p class="center hint" style="margin-top:20px">Belum punya akun? <a href="#" id="reg">Daftar &amp; beli akses</a></p>';
+  $('#reg').onclick=e=>{e.preventDefault();go('chooser')};
+  $('#f').onsubmit=async e=>{e.preventDefault();$('#e').textContent='';const b=$('#b');
+    if(!$('#u').value.trim()||!$('#p').value){$('#e').textContent='Isi username dan password.';return}
+    busy(b,true,'Masuk ke dashboard');
+    try{const r=await RD.auth.login($('#u').value,$('#p').value,$('#r').checked);
+      if(!r.ok){$('#e').textContent=r.error;$('#p').setAttribute('aria-invalid','true');return}
+      ctx.user=r.user;
+      if(r.user.status==='active'){location.href=r.user.role==='admin'?'admin.html':'member.html';return}
+      const os=await RD.orders.mine(),o=os.find(x=>x.status==='pending');
+      vLogin('<b>Akun belum aktif.</b><br><span class="hint">'+(o?'Pesananmu menunggu pembayaran atau verifikasi admin.':'Belum ada pesanan yang berlaku.')+'</span><div style="margin-top:10px"><button class="btn btn-secondary btn-sm" id="lp">'+(o?'Lihat pembayaran':'Buat pesanan')+'</button></div>');
+      $('#lp').onclick=()=>o?(ctx.order=o,go('pay')):go('checkout');
+    }catch(x){$('#e').textContent=x.message}finally{busy(b,false,'Masuk ke dashboard')}};
+}
+function vChooser(){
+  V().innerHTML='<h2 class="center">Pilih layanan</h2><p class="hint center" style="margin-bottom:20px">Mau mulai dari mana?</p><button class="glass opt" id="o1"><b>📦 Paket Produk Digital</b><div class="hint">Katalog produk + materi belajar, akses seumur hidup.</div><div class="gold" style="margin-top:6px">'+rp(S.price)+'</div></button><button class="glass opt" disabled><b>🎬 Layanan lain</b> <span class="badge soon">Segera hadir</span></button><p class="center hint" style="margin-top:16px">Sudah punya akun? <a href="#" id="lg">Masuk</a></p>';
+  $('#o1').onclick=()=>go('register');$('#lg').onclick=e=>{e.preventDefault();go('login')};
+}
+function vRegister(){
+  V().innerHTML='<h2 class="center">Buat akun</h2><p class="hint center" style="margin-bottom:20px">Akun ini dipakai untuk masuk setelah pembayaran diverifikasi.</p><form id="f" novalidate><div class="field"><label for="u">Username</label><input class="input" id="u" autocomplete="username" autocapitalize="none" placeholder="mis. budi_88"><span class="hint">4–20 karakter: huruf kecil, angka, garis bawah.</span></div><div class="field"><label for="p">Password</label><input class="input" id="p" type="password" autocomplete="new-password"><span class="hint">Minimal 6 karakter.</span></div><div class="err" id="e" role="alert"></div><button class="btn btn-primary btn-block" id="b">Dapatkan akses (checkout)</button></form><p class="center hint" style="margin-top:20px"><a href="#" id="bk">← Kembali</a> · <a href="#" id="lg">Sudah punya akun? Masuk</a></p>';
+  $('#bk').onclick=e=>{e.preventDefault();go('chooser')};$('#lg').onclick=e=>{e.preventDefault();go('login')};
+  $('#f').onsubmit=async e=>{e.preventDefault();$('#e').textContent='';const b=$('#b');busy(b,true,'Dapatkan akses (checkout)');
+    try{const r=await RD.auth.register($('#u').value,$('#p').value);if(!r.ok){$('#e').textContent=r.error;return}ctx.user=r.user;go('checkout')}catch(x){$('#e').textContent=x.message}finally{busy(b,false,'Dapatkan akses (checkout)')}};
+}
+async function vCheckout(){
+  S=await RD.settings.get();let disc=0;
+  const draw=()=>{const tot=S.price-disc;
+  V().innerHTML='<h2 class="center">Ringkasan pesanan</h2>'+(S.stockEnabled?'<p class="center" style="margin:8px 0"><span class="badge warn">Sisa kuota '+(+S.stockLeft)+'</span></p>':'')+
+  '<div class="glass pad" style="padding:16px;margin:16px 0"><div class="row between"><div><b>Paket Produk Digital</b><div class="hint">Akses seumur hidup</div></div><div class="price"><span class="old">'+rp(S.originalPrice)+'</span><br><b class="gold">'+rp(S.price)+'</b></div></div></div>'+
+  '<div class="field"><label for="c">Kode kupon (opsional)</label><div class="row" style="flex-wrap:nowrap"><input class="input" id="c" value="'+E(ctx.coupon)+'" autocapitalize="characters"><button class="btn btn-secondary btn-sm" id="ck" type="button">Cek</button></div><div class="err" id="ce"></div></div>'+
+  '<div class="totals"><div><span>Harga</span><span>'+rp(S.price)+'</span></div>'+(disc?'<div><span>Diskon kupon</span><span class="gold">−'+rp(disc)+'</span></div>':'')+(S.uniqueCode?'<div><span class="hint">+ kode unik (ditentukan saat bayar)</span><span class="hint">1–999</span></div>':'')+'<div class="grand"><span>Total</span><span>'+rp(tot)+(S.uniqueCode?' + kode unik':'')+'</span></div></div><div class="err" id="pe" role="alert"></div><button class="btn btn-primary btn-block" id="pay">Bayar sekarang</button><p class="center" style="margin-top:12px"><a href="#" id="chg" class="hint">Ganti pesanan</a></p>';
+  $('#ck').onclick=async()=>{const code=$('#c').value.trim();ctx.coupon=code;if(!code){disc=0;draw();return}
+    try{const r=await RD.coupons.check(code);if(r.ok){disc=r.discount;draw();UI.toast('Kupon dipakai')}else{disc=0;ctx.coupon='';draw();$('#ce').textContent=r.error;$('#c').value=code}}catch(x){$('#ce').textContent=x.message}};
+  $('#chg').onclick=e=>{e.preventDefault();go('chooser')};
+  $('#pay').onclick=async()=>{try{const r=await UI.withLoading(()=>RD.orders.create({couponCode:ctx.coupon}));if(!r.ok){$('#pe').textContent=r.error;return}ctx.order=r.order;go('pay')}catch(x){$('#pe').textContent=x.message}};};
+  draw();
+}
+async function vPay(){
+  S=await RD.settings.get();const o=ctx.order;const pays=S.payments.filter(p=>p.qr||p.number);let tab=(pays[0]||S.payments[0]).id;
+  const draw=()=>{const p=S.payments.find(x=>x.id===tab);
+  V().innerHTML='<h2 class="center">Pembayaran</h2><p class="hint center">Pesanan <b>'+E(o.id)+'</b></p><div class="center" style="margin:16px 0"><div class="hint">Transfer tepat sebesar</div><div class="amount">'+rp(o.amount)+'</div><button class="btn btn-secondary btn-sm" id="ca" type="button">Salin nominal</button>'+(o.uniqueCode?'<div class="hint" style="margin-top:8px">Termasuk kode unik '+o.uniqueCode+' agar transfermu mudah dicocokkan.</div>':'')+'<div class="hint" style="margin-top:8px">Batas bayar: <span class="timer" id="tm">--:--</span></div></div>'+
+  '<div class="tabs" role="tablist">'+S.payments.map(x=>'<button role="tab" aria-selected="'+(x.id===tab)+'" data-t="'+E(x.id)+'">'+E(x.label)+'</button>').join('')+'</div><div id="pb">'+(p.qr?'<img class="qr" src="'+E(p.qr)+'" alt="Kode QR '+E(p.label)+'">':'')+(p.number?'<div class="copyrow"><div><small>'+E(p.name||p.label)+(p.holder?' a.n. '+E(p.holder):'')+'</small><b>'+E(p.number)+'</b></div><button class="btn btn-secondary btn-sm" data-cp="'+E(p.number)+'" type="button">Salin</button></div>':'')+(!p.qr&&!p.number?'<p class="hint center">Metode ini belum diatur admin. Pilih metode lain atau hubungi admin.</p>':'')+'</div><div class="err" id="e" role="alert"></div><button class="btn btn-primary btn-block" id="ok" style="margin-top:12px">Saya sudah transfer</button><p class="center hint" id="st" style="margin-top:12px">'+(o.reported?'Konfirmasi terkirim. Menunggu verifikasi admin.':'')+'</p><p class="center" style="margin-top:8px"><a href="#" id="lg" class="hint">Ke halaman masuk</a></p>';
+  document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;draw();tick()});
+  document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>UI.copy(b.dataset.cp));
+  $('#ca').onclick=()=>UI.copy(o.amount);$('#lg').onclick=e=>{e.preventDefault();go('login')};
+  $('#ok').onclick=async()=>{if(!S.waNumber){$('#e').textContent='Nomor WhatsApp admin belum diatur. Hubungi admin lewat jalur lain.';return}
+    const t='Halo admin '+S.brand+', saya sudah transfer.\nUsername: '+ctx.user.username+'\nID pesanan: '+o.id+'\nNominal: '+rp(o.amount)+'\nMohon diverifikasi. Bukti transfer saya lampirkan.';
+    try{await RD.orders.markReported(o.id);o.reported=true}catch(x){}window.open(RD.util.wa(S.waNumber,t),'_blank','noopener');$('#st').textContent='Konfirmasi terkirim. Menunggu verifikasi admin.'};};
+  const tick=()=>{const left=new Date(o.expires)-Date.now();const el=$('#tm');if(!el)return;
+    if(left<=0){stop();V().innerHTML='<div class="center"><div style="font-size:40px">⌛</div><h2>Waktu pembayaran habis</h2><p class="hint" style="margin:8px 0 16px">Kode unik dilepas. Buat pesanan baru bila masih ingin lanjut. Jika sudah transfer, hubungi admin dengan ID '+E(o.id)+'.</p><button class="btn btn-primary" id="nw">Buat pesanan baru</button></div>';$('#nw').onclick=()=>go('checkout');return}
+    el.textContent=String(Math.floor(left/60000)).padStart(2,'0')+':'+String(Math.floor(left%60000/1000)).padStart(2,'0')};
+  draw();tick();ctx.timer=setInterval(tick,1000);
+  ctx.poll=setInterval(async()=>{try{const n=await RD.orders.get(o.id);if(n&&n.status==='paid'){stop();success()}}catch(x){}},6000);
+}
+function success(){const o=UI.modal('<div style="font-size:48px">✅</div><h2 style="margin:8px 0">Akun aktif</h2><p class="hint" style="margin-bottom:16px">Pembayaranmu sudah diverifikasi. Silakan masuk dan buka katalog.</p><button class="btn btn-primary btn-block" id="go">Masuk sekarang</button>');
+  o.querySelector('#go').onclick=()=>{UI.closeModal();location.href='member.html'}}
+(async()=>{
+  await RD.init();const [{content:C},s]=await Promise.all([RD.content.get(),RD.settings.get()]);S=s;S.brand=C.hero.name;UI.applyTheme(C.theme);$('#brand').innerHTML=UI.brandHTML(C.hero.name,C.hero.logo);document.title='Masuk — '+C.hero.name;
+  const me=await RD.auth.me();
+  if(me&&!params.has('keluar')&&me.status==='active'){location.replace(me.role==='admin'?'admin.html':'member.html');return}
+  if(me&&me.status==='pending')ctx.user=me;
+  params.get('daftar')==='produk'?(me&&me.status==='pending'?go('checkout'):go('register')):go('login');
+})().catch(x=>{document.querySelector('#view').innerHTML='<p class="err">'+E(x.message)+'</p>'});
+</script></body></html>

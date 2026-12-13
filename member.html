@@ -1,0 +1,63 @@
+<!doctype html><html lang="id" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#061226"><meta name="robots" content="noindex"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"><link rel="stylesheet" href="css/app.css"><title>Dashboard</title></head><body>
+<div id="pv" class="demobar" hidden></div>
+<div class="app"><div class="wrap">
+  <header class="apphead"><div class="heroTop"><div class="row" style="flex-wrap:nowrap;gap:12px" id="hb"></div><div class="row" style="flex-wrap:nowrap"><a class="btn btn-primary btn-sm" id="cta" hidden target="_blank" rel="noopener noreferrer"></a><button class="btn btn-secondary btn-sm" id="out">Keluar</button></div></div>
+  <div class="tags" id="tags" style="margin-top:12px"></div><div class="hello" id="hi" style="margin-top:8px"></div></header>
+  <main id="view" tabindex="-1"></main>
+</div></div>
+<nav class="bottomnav" aria-label="Navigasi bawah" id="bn"></nav>
+<script src="js/core.js"></script><script src="js/store.js"></script><script src="js/ui.js"></script>
+<script>
+const $=s=>document.querySelector(s),E=UI.E;let C,S,user,idx=0,timer;
+const hasUrl=u=>u&&u!=='#';
+function tile(i){const u=hasUrl(i.url);
+  return '<article class="glass tile '+(u?'':'off')+'"><div class="ti ic" style="background:'+E(i.color)+'22;border:1px solid '+E(i.color)+'66">'+UI.icon(i.icon,i.img)+'</div><h3>'+E(i.title)+'</h3>'+(u?'<a class="btn btn-secondary" href="'+E(i.url)+'" target="_blank" rel="noopener noreferrer">'+E(i.action)+'</a>':'<span class="btn btn-secondary">Segera</span>')+'</article>'}
+function groupsHTML(q){let out='';
+  C.groups.forEach(g=>{let it=C.items.filter(i=>i.group===g.id);if(q)it=it.filter(i=>i.title.toLowerCase().includes(q));if(!it.length)return;
+    out+='<div class="sechead"><span class="ic">'+UI.icon(g.icon)+'</span><h2>'+E(g.title)+'</h2><span class="hint">'+it.length+'</span></div><div class="tiles">'+it.map(tile).join('')+'</div>'});
+  return out||'<div class="empty glass">'+(q?'Tidak ada hasil untuk pencarianmu.':'Belum ada produk.')+'</div>'}
+function openMateri(m){
+  const yt=UI.ytEmbed(m.yt),dr=UI.driveEmbed(m.drive),ext=hasUrl(m.drive)?m.drive:(hasUrl(m.yt)?m.yt:'');
+  UI.modal('<div class="stp gold" style="font-size:13px">'+E(m.label)+'</div><h3 style="margin:4px 0 8px">'+E(m.title)+'</h3>'+(yt?'<div class="embed"><iframe src="'+E(yt)+'" title="'+E(m.title)+'" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>':'')+(dr?'<div class="embed"><iframe src="'+E(dr)+'" title="'+E(m.title)+'" loading="lazy"></iframe></div>':'')+(!yt&&!dr&&!ext?'<p class="hint">Materi ini belum tersedia.</p>':'')+'<div class="row" style="margin-top:12px;justify-content:space-between">'+(ext?'<a class="btn btn-secondary btn-sm" href="'+E(ext)+'" target="_blank" rel="noopener noreferrer">Buka di tab baru</a>':'<span></span>')+'<button class="btn btn-primary btn-sm" onclick="UI.closeModal()">Tutup</button></div>','wide')}
+function menuAction(m){
+  if(m.type==='popup'){UI.modal('<h3 style="margin-bottom:10px;text-align:left">'+E(m.title)+'</h3><div class="popup">'+UI.sanitize(m.html)+'</div><div style="margin-top:14px"><button class="btn btn-primary btn-sm" onclick="UI.closeModal()">Tutup</button></div>','wide');return}
+  if(m.type==='section'){const el=document.getElementById(m.target+'-section');el?el.scrollIntoView({behavior:'smooth'}):UI.toast('Bagian tidak ditemukan');return}
+  if(m.type==='wa'){S.waNumber?window.open(RD.util.wa(S.waNumber,m.target+'\nUsername: '+user.username),'_blank','noopener'):UI.toast('Nomor admin belum diatur');return}
+  hasUrl(m.target)?window.open(m.target,'_blank','noopener,noreferrer'):UI.toast('Segera tersedia')}
+function slider(){
+  const b=C.banners;if(!b.length)return '';
+  return '<div class="slider" aria-roledescription="carousel" aria-label="Banner"><div class="slides" id="sl">'+b.map(x=>{const st=x.img?' style="background-image:url(\''+E(UI.imgUrl(x.img))+'\')"':'';const t=(hasUrl(x.url)?'a':'div');return '<'+t+' class="slide"'+st+(t==='a'?' href="'+E(x.url)+'" target="_blank" rel="noopener noreferrer"':'')+'><h2>'+E(x.title)+'</h2><p>'+E(x.sub)+'</p></'+t+'>'}).join('')+'</div>'+(b.length>1?'<button class="sbtn l" id="sp" aria-label="Sebelumnya">'+UI.i('left')+'</button><button class="sbtn r" id="sn" aria-label="Berikutnya">'+UI.i('right')+'</button><div class="dots" id="dots">'+b.map((_,i)=>'<button aria-label="Banner '+(i+1)+'"></button>').join('')+'</div>':'')+'</div>'}
+function bindSlider(){const sl=$('#sl');if(!sl||C.banners.length<2)return;const n=C.banners.length;
+  const show=i=>{idx=(i+n)%n;sl.style.transform='translateX(-'+idx*100+'%)';document.querySelectorAll('#dots button').forEach((d,k)=>d.setAttribute('aria-current',k===idx))};
+  const auto=()=>{clearInterval(timer);if(!matchMedia('(prefers-reduced-motion:reduce)').matches)timer=setInterval(()=>show(idx+1),5000)};
+  $('#sp').onclick=()=>{show(idx-1);auto()};$('#sn').onclick=()=>{show(idx+1);auto()};document.querySelectorAll('#dots button').forEach((d,k)=>d.onclick=()=>{show(k);auto()});
+  const box=sl.parentElement;box.onmouseenter=()=>clearInterval(timer);box.onmouseleave=auto;show(0);auto()}
+function render(){
+  const h=C.hero,cnt={prod:C.items.length,mat:C.materi.length};
+  $('#hb').innerHTML=(h.logo&&UI.imgUrl(h.logo)?'<img class="logo-img" src="'+E(UI.imgUrl(h.logo))+'" alt="" style="width:44px;height:44px;border-radius:12px;object-fit:cover" referrerpolicy="no-referrer">':'<span style="width:44px;height:44px;display:block">'+UI.logo+'</span>')+'<h1>'+E(h.name)+'</h1>';
+  $('#tags').innerHTML=h.tags.map(t=>'<span class="tag">'+E(t)+'</span>').join('');
+  const cta=$('#cta');if(h.ctaLabel&&hasUrl(h.ctaUrl)){cta.hidden=false;cta.textContent=h.ctaLabel;cta.href=h.ctaUrl}else cta.hidden=true;
+  const auto=l=>/produk/i.test(l)?cnt.prod:/materi/i.test(l)?cnt.mat:'';
+  const stats=h.stats.length?'<div class="stats2'+(h.stats.length===3?' three':'')+'">'+h.stats.map(s=>'<div class="glass stat"><span class="sl"><span class="ic gold">'+UI.icon(s.icon)+'</span>'+E(s.label)+'</span><strong>'+E(s.value||auto(s.label))+'</strong></div>').join('')+'</div>':'';
+  const menu=C.menu.map(m=>'<button class="glass" data-m="'+E(m.id)+'"><span class="mi ic">'+UI.icon(m.icon,m.img)+'</span><b>'+E(m.title)+'</b><small>'+E(m.sub)+'</small></button>').join('');
+  $('#view').innerHTML=stats+slider()+'<div class="sechead"><h2>Menu navigasi utama</h2></div><div class="menu">'+menu+'</div>'+
+   '<div id="produk-section"><div class="sechead"><h2>📦 Katalog produk</h2><span class="hint">'+cnt.prod+'</span></div><div class="search"><label class="sr" for="q">Cari produk</label><input class="input" id="q" type="search" placeholder="Cari produk..."></div><div id="res">'+groupsHTML('')+'</div></div>'+
+   '<div id="materi-section"><div class="sechead"><h2>🎓 Modul materi belajar</h2></div><div class="matlist">'+(C.materi.map((m,i)=>'<button class="glass mat" data-t="'+i+'"><span class="mi2">▶</span><span><span class="stp">'+E(m.label)+'</span><b>'+E(m.title)+'</b></span></button>').join('')||'<div class="empty glass">Belum ada materi.</div>')+'</div></div>';
+  bindSlider();
+  $('#q').oninput=e=>{$('#res').innerHTML=groupsHTML(e.target.value.toLowerCase().trim())};
+  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>menuAction(C.menu.find(x=>x.id===b.dataset.m)));
+  document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>openMateri(C.materi[+b.dataset.t]));
+  const pop=C.menu.find(m=>m.type==='popup');
+  $('#bn').innerHTML='<button data-g="top">🏠<span>Beranda</span></button>'+(pop?'<button data-g="pop">📖<span>'+E(pop.title)+'</span></button>':'')+'<button data-g="materi-section">🎓<span>Materi</span></button><button data-g="produk-section">📦<span>Produk</span></button>';
+  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const g=b.dataset.g;if(g==='pop')menuAction(pop);else if(g==='top')window.scrollTo({top:0,behavior:'smooth'});else document.getElementById(g).scrollIntoView({behavior:'smooth'})});
+}
+$('#out').onclick=async()=>{try{await RD.auth.logout()}catch(e){}location.href='masuk.html?keluar=1'};
+(async()=>{
+  await RD.init();user=await RD.auth.me();
+  if(!user||user.status!=='active'&&user.role!=='admin'){location.replace('masuk.html');return}
+  const q=new URLSearchParams(location.search),isAdmin=user.role==='admin';
+  const r=await RD.content.get({draft:isAdmin&&q.has('draft')});C=r.content;S=await RD.settings.get();
+  if(isAdmin){const pv=$('#pv');pv.hidden=false;pv.innerHTML=(q.has('draft')?'Pratinjau DRAFT':'Tampilan terbit')+' — hanya terlihat admin. <a href="admin.html">Kembali ke admin</a>'}
+  UI.applyTheme(C.theme);document.title=C.hero.name;$('#hi').textContent='Halo, '+user.username;render();
+})().catch(x=>{if(x.code==='forbidden')location.replace('masuk.html');else{document.querySelector('#view').innerHTML='<div class="empty glass">'+E(x.message)+'</div>'}});
+</script></body></html>
